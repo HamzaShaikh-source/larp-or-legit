@@ -1168,6 +1168,7 @@ kbd {
 }
 
 .timer {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -1179,9 +1180,33 @@ kbd {
   letter-spacing: -0.02em;
 }
 
+.timer.warn {
+  color: var(--verm);
+  animation: heartbeat 1s ease-in-out infinite;
+}
+
 .timer.danger {
   color: var(--verm);
-  animation: pulse 0.9s ease-in-out infinite;
+  animation: heartbeat 0.5s ease-in-out infinite;
+}
+
+@keyframes heartbeat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  12% {
+    transform: scale(1.07);
+  }
+  24% {
+    transform: scale(1);
+  }
+  36% {
+    transform: scale(1.04);
+  }
+  48% {
+    transform: scale(1);
+  }
 }
 
 .shift-score {
@@ -1538,6 +1563,7 @@ kbd {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
   align-items: stretch;
+  perspective: 1200px;
 }
 
 .receipt {
@@ -1620,16 +1646,21 @@ kbd {
   gap: 7px;
   padding: 13px 15px 14px;
   background: var(--white);
-  animation: slipIn 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.08) both;
+  transform-origin: left center;
+  backface-visibility: hidden;
+  animation: flipReveal 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes slipIn {
-  from {
-    transform: translateY(10px) rotate(-1.2deg);
-    opacity: 0.3;
+@keyframes flipReveal {
+  0% {
+    transform: rotateY(-92deg) translateY(4px);
+    opacity: 0.35;
   }
-  to {
-    transform: none;
+  55% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotateY(0deg);
     opacity: 1;
   }
 }
@@ -1637,6 +1668,21 @@ kbd {
 .receipt.flipped.pinned {
   border-color: var(--gold-deep);
   box-shadow: 4px 4px 0 var(--gold-deep);
+  outline: 3px solid rgba(227, 162, 27, 0.42);
+  outline-offset: 2px;
+  animation: pinDrop 0.28s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+@keyframes pinDrop {
+  0% {
+    transform: translateY(-8px) scale(1.04);
+  }
+  60% {
+    transform: translateY(1px) scale(0.995);
+  }
+  100% {
+    transform: none;
+  }
 }
 
 .receipt.flipped.decisive {
@@ -2071,7 +2117,44 @@ kbd {
   border: 2px solid var(--ink);
   border-radius: 18px;
   box-shadow: 10px 10px 0 rgba(0, 0, 0, 0.45);
-  animation: sheetIn 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.05) both;
+  animation:
+    sheetIn 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.05) both,
+    deskThud 0.2s ease 0.08s both;
+}
+
+.reveal-sheet.wrong-call {
+  animation:
+    sheetIn 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.05) both,
+    deskThud 0.2s ease 0.08s both,
+    wrongFlash 0.5s ease 0.1s both;
+}
+
+@keyframes deskThud {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  25% {
+    translate: -2px 2px;
+  }
+  50% {
+    translate: 2px -1px;
+  }
+  75% {
+    translate: -1px 1px;
+  }
+}
+
+@keyframes wrongFlash {
+  0%,
+  100% {
+    box-shadow: 10px 10px 0 rgba(0, 0, 0, 0.45);
+  }
+  35% {
+    box-shadow:
+      0 0 0 4px rgba(198, 60, 29, 0.55),
+      10px 10px 0 rgba(0, 0, 0, 0.45);
+  }
 }
 
 .reveal-top {
@@ -2093,9 +2176,9 @@ kbd {
   border: 5px solid currentColor;
   border-radius: 10px;
   background: rgba(255, 253, 246, 0.6);
-  transform: rotate(-5deg);
+  transform: rotate(-6deg);
   user-select: none;
-  animation: stampIn 0.36s cubic-bezier(0.2, 1.5, 0.4, 1) 0.06s both;
+  animation: stampIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
 }
 
 .big-stamp.LARP {
@@ -2108,14 +2191,18 @@ kbd {
 
 @keyframes stampIn {
   0% {
-    transform: rotate(-5deg) scale(2.1);
+    transform: rotate(-16deg) scale(2.4);
     opacity: 0;
   }
   60% {
     opacity: 1;
+    transform: rotate(-4deg) scale(0.94);
+  }
+  82% {
+    transform: rotate(-6.5deg) scale(1.02);
   }
   100% {
-    transform: rotate(-5deg) scale(1);
+    transform: rotate(-6deg) scale(1);
     opacity: 0.96;
   }
 }
@@ -2998,6 +3085,159 @@ kbd {
   .pip.now {
     width: 24px;
   }
+}
+
+/* ============================================================
+   DESK TACTILITY: tickers, slots, pipeline audit
+   ============================================================ */
+
+.receipt-slot {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.receipt-slot > .receipt {
+  flex: 1;
+}
+
+.receipt.locked .receipt-flip {
+  flex: 1;
+}
+
+.ticker {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  top: -12px;
+  translate: -50% 0;
+  padding: 3px 9px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  border-radius: 999px;
+  pointer-events: none;
+  box-shadow: 2px 2px 0 rgba(23, 19, 14, 0.3);
+  animation: tickerUp 0.72s ease-out both;
+}
+
+.ticker.cost {
+  color: #fff6ec;
+  background: var(--verm);
+}
+
+.ticker.back {
+  color: #fffdf6;
+  background: var(--green);
+}
+
+.ticker.clock-ticker {
+  position: fixed;
+  z-index: 130;
+  left: auto;
+  right: max(34px, calc((100vw - 1240px) / 2 + 34px));
+  top: 66px;
+  translate: 0 0;
+  font-size: 14px;
+}
+
+@keyframes tickerUp {
+  0% {
+    transform: translateY(5px) scale(0.86);
+    opacity: 0;
+  }
+  18% {
+    transform: translateY(0) scale(1.1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-22px) scale(1);
+    opacity: 0;
+  }
+}
+
+.pipeline-audit {
+  margin-top: 10px;
+  padding: 9px 13px;
+  background: rgba(23, 19, 14, 0.045);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.pipeline-audit summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.pipeline-audit summary::-webkit-details-marker {
+  display: none;
+}
+
+.pipeline-audit summary::after {
+  content: '▾ details';
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.pipeline-audit[open] summary::after {
+  content: '▴ close';
+}
+
+.audit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.audit-chip {
+  padding: 2px 7px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  background: var(--paper-deep);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.audit-chip.pass {
+  color: var(--green);
+  background: rgba(23, 105, 74, 0.08);
+  border-color: rgba(23, 105, 74, 0.3);
+}
+
+.audit-chip.mono {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+
+.audit-list {
+  margin: 9px 0 2px;
+  padding-left: 18px;
+  display: grid;
+  gap: 5px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.audit-list strong {
+  color: var(--ink);
 }
 
 @media (prefers-reduced-motion: reduce) {

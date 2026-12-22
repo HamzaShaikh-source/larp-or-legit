@@ -19,6 +19,8 @@ export function RevealSheet({ c, reveal, panel, isLast, onNext }: Props) {
   const sk = !loading ? (panel && panel.skeptic && panel.skeptic.line.length >= 8 ? panel.skeptic : fallbackLine(c, 'skeptic')) : null;
   const advRight = verdict === 'LEGIT';
   const skRight = verdict === 'LARP';
+  const confidence = c.validatedBy?.match(/(\d+)%/)?.[1];
+  const verifierModel = c.validatedBy?.split('·')[1]?.trim();
 
   const pinnedText = pinnedDecisive
     ? `pinned exhibit ${c.decisiveReceiptId} — the smoking gun (+${GAME_CONFIG.decisivePinBonus})`
@@ -28,7 +30,7 @@ export function RevealSheet({ c, reveal, panel, isLast, onNext }: Props) {
 
   return (
     <div className="reveal-scrim" role="presentation">
-      <section className="reveal-sheet" role="dialog" aria-modal="true" aria-label={`Verdict: ${verdict}`}>
+      <section className={`reveal-sheet ${correct ? 'right-call' : 'wrong-call'}`} role="dialog" aria-modal="true" aria-label={`Verdict: ${verdict}`}>
         <div className="reveal-top">
           <div key={c.id} className={`big-stamp ${verdict}`} aria-label={`True verdict: ${verdict}`}>
             {verdict}
@@ -123,6 +125,47 @@ export function RevealSheet({ c, reveal, panel, isLast, onNext }: Props) {
           The panel is theatre: both models argue from the pitch alone and never see the receipts. One of them is always
           right — the evidence is what tells you which.
         </p>
+
+        <details className="pipeline-audit">
+          <summary>
+            <span className="section-label">PIPELINE AUDIT</span>
+            <span className="audit-chips">
+              <span className="audit-chip pass">Solver PASS</span>
+              {c.origin === 'ai' ? (
+                <span className="audit-chip pass">
+                  {confidence ? `Blind verifier ${confidence}%` : 'Blind-verified'}
+                </span>
+              ) : (
+                <span className="audit-chip">Hand-authored</span>
+              )}
+              <span className="audit-chip mono">
+                {c.origin === 'ai' ? (verifierModel ?? 'separate model') : 'desk training deck'}
+              </span>
+            </span>
+          </summary>
+          <ul className="audit-list">
+            <li>
+              <strong>Source:</strong>{' '}
+              {c.origin === 'ai'
+                ? 'written by the AI pitch desk (deepseek-v4.1-flash:free), then checked. No AI case is trusted as-is.'
+                : 'hand-authored training case from the instant-start deck.'}
+            </li>
+            <li>
+              <strong>Deterministic solver: PASS.</strong> Plain code (no AI) checked the schema, lengths and evidence
+              rules: exactly one decisive independent record with the right polarity; the solver derived the verdict
+              itself.
+            </li>
+            <li>
+              <strong>Blind verifier:</strong>{' '}
+              {c.origin === 'ai'
+                ? `${c.validatedBy ?? 'a separate model with hidden labels'}. It had to name the same verdict and the same decisive exhibit (at least 60% confidence) or the case was rejected before your desk.`
+                : 'not used on bank cases. Every AI case passes a blind verifier on a different model.'}
+            </li>
+            <li>
+              <strong>Golden answer:</strong> {verdict}, decisive exhibit {c.decisiveReceiptId}.
+            </li>
+          </ul>
+        </details>
 
         <div className="reveal-actions">
           <button type="button" className="btn btn-primary btn-big" onClick={onNext} autoFocus>

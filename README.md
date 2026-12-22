@@ -5,6 +5,14 @@
 
 > Read the pitch. Flip the receipts. Pin the smoking gun. Call it before 6 PM.
 
+![LARP or LEGIT gameplay: flip receipts, pin the smoking gun, call LARP or LEGIT, read the reveal](docs/demo-loop.gif)
+
+**Judge quickstart**
+
+- Open https://larp-or-legit.netlify.app and press **Start a shift**. The first case is instant; AI pitches fill later slots while you play.
+- **Keys:** `1` `2` `3` = conviction 1×–3×, `L` = LEGIT, `P` = LARP, `Enter` = next pitch, `Esc` = pause. Flip receipts with the mouse; each flip costs 3 seconds.
+- **Check the AI work:** the lobby ledger shows live verified and rejected counters. After any call, open **Pipeline Audit** on the reveal to see the case source, solver result and blind-verifier confidence.
+
 ---
 
 ## The real problem
@@ -60,6 +68,20 @@ Every AI case passes a five-step pipeline before it can reach a player's desk. *
 | 4. Blind verifier | A second, **blind** model sees only the pitch and receipts — never the hidden labels, golden verdict or decisive id — and must independently name the same verdict **and** the same decisive exhibit (≥ 60% confidence). If it disagrees, the case is rejected and never shown. (Default verifier: `deepseek-v4-flash:free`; the generator model is only used as a hedge if the verifier model stalls.) | `deepseek-v4-flash:free` |
 | 5. Panel + coach | Advocate and Skeptic lines are written from the pitch alone (never the receipts). The end-of-shift debrief is written from the player's real stats. | `mimo-v2.5:free` (Advocate), `deepseek-v4-flash:free` (Skeptic), `deepseek-v4.1-flash:free` (coach) |
 
+```mermaid
+flowchart LR
+  A[Generate skeleton] --> B{Deterministic solver}
+  B -- fail --> R[Reject draft]
+  B -- pass --> C[Prop desk: write receipt bodies]
+  C --> D{Full solver}
+  D -- fail --> R
+  D -- pass --> E{Blind verifier on a different model}
+  E -- disagree or under 60% --> R
+  E -- same verdict + same decisive exhibit --> F[(Verified pool → player desk)]
+```
+
+Rejected drafts are counted on the daily ledger, not hidden.
+
 **How the desk works at runtime**
 
 - The client prefetches ahead of the player: first it asks the verified pool, otherwise it runs generate → fill → verify in the background, and swaps a fresh AI case into a future slot of the current shift. A rejected draft is retried or skipped; the bank case stays in place.
@@ -84,8 +106,8 @@ Every AI case passes a five-step pipeline before it can reach a player's desk. *
 ## Product tour
 
 - **Lobby** — typographic hero, 3-card “why”, AI-desk toggle, personal best, live desk ledger (verified / rejected / shifts / calls).
-- **Shift** — pitch file, receipt grid, The Panel, sticky decision tray, 2:30 clock with low-time pulse.
-- **Reveal** — rubber-stamp verdict, the tell, every receipt graded (SMOKING GUN / CONTEXT / SELF-REPORTED), AI panel reactions with who was right, score delta.
+- **Shift** — pitch file, receipt grid with 3D flip and floating `−3s` / `+5s` time tickers, The Panel, sticky decision tray, 2:30 clock that warns at 0:30 and pulses hard at 0:10.
+- **Reveal** — rubber-stamp verdict, the tell, every receipt graded (SMOKING GUN / CONTEXT / SELF-REPORTED), AI panel reactions with who was right, score delta, and a collapsible **Pipeline Audit** (source, solver PASS, blind-verifier model and confidence).
 - **Shift report** — final score, rank stamp, score chips, result squares, AI coach debrief, every call reviewed with the tell, shareable text result.
 - **How to play** — rules, scoring table, evidence key, the full AI pipeline, honest limits.
 
@@ -142,6 +164,7 @@ shared/              types, scoring, solver/validator, bank cases, blueprints (c
 netlify/functions/   case-generate, case-fill, case-verify, case-pool, panel, coach, stats
 netlify/lib/         model client (hedged), prompts, blob store, pool/stats helpers
 tests/               vitest suite for solver, bank and scoring
+docs/                short gameplay GIF used in this README
 ```
 
 ---

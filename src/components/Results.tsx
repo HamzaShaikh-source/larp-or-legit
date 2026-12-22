@@ -47,6 +47,28 @@ function localDebrief(req: CoachRequest): CoachResult {
   };
 }
 
+function useCountUp(target: number, duration = 700): number {
+  const [value, setValue] = useState(target);
+  useEffect(() => {
+    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced || target <= 0) {
+      setValue(target);
+      return;
+    }
+    let raf = 0;
+    const start = performance.now();
+    setValue(0);
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      setValue(Math.round(target * (1 - Math.pow(1 - t, 3))));
+      if (t < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target, duration]);
+  return value;
+}
+
 function buildShareText(game: Game): string {
   const { state } = game;
   const results = state.results;
@@ -97,6 +119,7 @@ export function Results({ game, onHowTo }: Props) {
 
   const results = state.results;
   const finalScore = state.finalScore ?? 0;
+  const shownScore = useCountUp(finalScore);
   const rank = rankForScore(finalScore);
   const correct = results.filter((r) => r.correct === true).length;
   const called = results.filter((r) => r.called !== null).length;
@@ -161,7 +184,7 @@ export function Results({ game, onHowTo }: Props) {
         <section className="score-card" aria-label="Score breakdown">
           <div>
             <span className="score-kicker">FINAL SCORE</span>
-            <div className="final-num">{finalScore.toLocaleString()}</div>
+            <div className="final-num">{shownScore.toLocaleString()}</div>
           </div>
           <div className="chips">
             <span className="chip">

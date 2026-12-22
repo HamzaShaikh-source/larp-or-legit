@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Game, DeskActivity } from '../lib/useShift';
 import { fallbackLine } from '../lib/useShift';
 import type { GameCase, GameReceipt, PanelLine, VerdictLabel, Wager } from '../../shared/types';
@@ -31,6 +31,14 @@ const ACTIVITY_TEXT: Record<Exclude<DeskActivity, 'idle'>, string> = {
   filling: 'Pitch desk: writing the receipt bodies — prop desk…',
   verifying: 'Pitch desk: blind verifier deepseek-v4-flash:free is checking the case…',
 };
+
+interface Ticker {
+  key: number;
+  target: 'card' | 'clock';
+  receipt?: string;
+  text: string;
+  kind: 'cost' | 'back';
+}
 
 function formatClock(seconds: number): string {
   const s = Math.max(0, Math.ceil(seconds));
@@ -153,9 +161,18 @@ export function Shift({ game, muted, onToggleSound }: Props) {
   const reveal = state.reveal;
   const panel = c ? state.panels[c.id] : undefined;
   const lastTickRef = useRef<number>(-1);
+  const tickerIdRef = useRef(0);
+  const [tickers, setTickers] = useState<Ticker[]>([]);
 
   const seconds = Math.max(0, Math.ceil(state.timerLeft));
-  const danger = state.timerLeft <= 15;
+  const danger = state.timerLeft <= 10;
+  const warn = state.timerLeft <= 30 && !danger;
+
+  const spawnTicker = (t: Omit<Ticker, 'key'>) => {
+    const key = ++tickerIdRef.current;
+    setTickers((list) => [...list, { ...t, key }]);
+    window.setTimeout(() => setTickers((list) => list.filter((x) => x.key !== key)), 800);
+  };
 
   // Low-clock ticks.
   useEffect(() => {
@@ -169,6 +186,7 @@ export function Shift({ game, muted, onToggleSound }: Props) {
   const doFlip = (r: GameReceipt) => {
     if (!c || state.reveal || state.paused || state.flipped.includes(r.id) || state.timerLeft <= 0) return;
     sound.flip();
+    spawnTicker({ target: 'card', receipt: r.id, text: `−${GAME_CONFIG.receiptCostSeconds}s`, kind: 'cost' });
     game.flip(r.id);
   };
 
@@ -188,8 +206,13 @@ export function Shift({ game, muted, onToggleSound }: Props) {
     if (!c || state.reveal || state.paused || state.timerLeft <= 0) return;
     const correct = called === c.verdict;
     sound.stamp();
-    if (correct) sound.correct();
-    else sound.wrong();
+    if (correct) {
+      const gained = Math.round(Math.min(GAME_CONFIG.shiftSeconds, state.timerLeft + GAME_CONFIG.correctTimeBackSeconds) - state.timerLeft);
+      if (gained > 0) spawnTicker({ target: 'clock', text: `+${gained}s`, kind: 'back' });
+      sound.correct();
+    } else {
+      sound.wrong();
+    }
     game.call(called);
   };
 
@@ -251,7 +274,7 @@ export function Shift({ game, muted, onToggleSound }: Props) {
           </span>
         </div>
 
-        <div className={`timer ${danger ? 'danger' : ''}`} aria-live="off" aria-label={`Shift clock ${formatClock(state.timerLeft)}`}>
+        <div className={`timer ${danger ? 'danger' : warn ? 'warn' : ''}`} aria-live="off" aria-label={`Shift clock ${formatClock(state.timerLeft)}`}>
           <IconClock width={20} height={20} />
           <span className="timer-num">{formatClock(state.timerLeft)}</span>
         </div>
@@ -279,6 +302,14 @@ export function Shift({ game, muted, onToggleSound }: Props) {
           </button>
         </div>
       </header>
+
+      {tickers
+        .filter((t) => t.target === 'clock')
+        .map((t) => (
+          <span key={t.key} className={`ticker clock-ticker ${t.kind}`} aria-hidden="true">
+            {t.text}
+          </span>
+        ))}
 
       <div className="timer-track" aria-hidden="true">
         <div className={`timer-fill ${danger ? 'danger' : ''}`} style={{ width: `${pct}%` }} />
@@ -370,17 +401,25 @@ export function Shift({ game, muted, onToggleSound }: Props) {
 
           <div className="receipt-grid">
             {c.receipts.map((r) => (
-              <ReceiptCard
-                key={r.id}
-                r={r}
-                cost={GAME_CONFIG.receiptCostSeconds}
-                flipped={state.flipped.includes(r.id)}
-                pinned={state.pinned === r.id}
-                revealed={!!reveal}
-                decisive={!!reveal && r.id === c.decisiveReceiptId}
-                onFlip={() => doFlip(r)}
-                onPin={() => doPin(r.id)}
-              />
+              <div className="receipt-slot" key={r.id}>
+                <ReceiptCard
+                  r={r}
+                  cost={GAME_CONFIG.receiptCostSeconds}
+                  flipped={state.flipped.includes(r.id)}
+                  pinned={state.pinned === r.id}
+                  revealed={!!reveal}
+                  decisive={!!reveal && r.id === c.decisiveReceiptId}
+                  onFlip={() => doFlip(r)}
+                  onPin={() => doPin(r.id)}
+                />
+                {tickers
+                  .filter((t) => t.target === 'card' && t.receipt === r.id)
+                  .map((t) => (
+                    <span key={t.key} className={`ticker card-ticker ${t.kind}`} aria-hidden="true">
+                      {t.text}
+                    </span>
+                  ))}
+              </div>
             ))}
           </div>
         </section>
