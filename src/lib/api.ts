@@ -1,4 +1,13 @@
-import type { CoachRequest, CoachResult, DeskStats, GameCase, PanelLine } from '../../shared/types';
+import type {
+  CoachRequest,
+  CoachResult,
+  DeskStats,
+  GameCase,
+  LeaderboardPost,
+  LeaderboardPostResponse,
+  LeaderboardView,
+  PanelLine,
+} from '../../shared/types';
 
 export class ApiError extends Error {
   status: number;
@@ -77,6 +86,9 @@ export interface PanelResponse {
 export const api = {
   getStats: () => request<DeskStats>('/api/stats', { timeoutMs: 6000 }),
   postStats: (event: 'shift' | 'call') => request<DeskStats>('/api/stats', { method: 'POST', body: { event }, timeoutMs: 6000 }),
+  getLeaderboard: () => request<LeaderboardView>('/api/leaderboard', { timeoutMs: 6000 }),
+  postLeaderboard: (payload: LeaderboardPost) =>
+    request<LeaderboardPostResponse>('/api/leaderboard', { method: 'POST', body: payload, timeoutMs: 7000 }),
   getPoolCase: (exclude: string[]) =>
     request<{ case: GameCase | null }>(`/api/case-pool?exclude=${encodeURIComponent(exclude.join(','))}`, { timeoutMs: 6000 }).then(
       (r) => r.case ?? null,

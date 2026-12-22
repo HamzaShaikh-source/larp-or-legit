@@ -7,11 +7,13 @@ import {
   type CoachResult,
   type DeskStats,
   type GameCase,
+  type LeaderboardEntry,
   type PanelLine,
   type VerdictLabel,
   type Wager,
 } from '../../shared/types';
 import { remainingBonus, scoreCall, shuffle, type CallScore } from '../../shared/gameLogic';
+import { cleanName } from '../../shared/leaderboard';
 import { api } from './api';
 
 export type Screen = 'lobby' | 'shift' | 'results';
@@ -80,6 +82,16 @@ export interface CoachState {
   error: string | null;
 }
 
+export interface BoardState {
+  loading: boolean;
+  entries: LeaderboardEntry[];
+  total: number;
+  placement: number | null;
+  myId: string | null;
+  error: string | null;
+  posted: boolean;
+}
+
 type Action =
   | { type: 'START'; deck: GameCase[]; aiMode: boolean; shiftNo: number }
   | { type: 'TICK'; dt: number }
@@ -98,6 +110,7 @@ type Action =
 
 const LS_BEST = 'larp-or-legit:best:v1';
 const LS_AI = 'larp-or-legit:ai:v1';
+const LS_NAME = 'larp-or-legit:name:v1';
 
 function readBest(): BestRecord | null {
   try {
@@ -120,6 +133,24 @@ function readAiMode(): boolean {
     return true;
   }
 }
+
+function readDeskName(): string {
+  try {
+    return window.localStorage.getItem(LS_NAME) || '';
+  } catch {
+    return '';
+  }
+}
+
+function writeDeskName(name: string): void {
+  try {
+    window.localStorage.setItem(LS_NAME, name);
+  } catch {
+    /* ignore */
+  }
+}
+
+const EMPTY_BOARD: BoardState = { loading: false, entries: [], total: 0, placement: null, myId: null, error: null, posted: false };
 
 function initialState(): ShiftState {
   return {
@@ -397,18 +428,64 @@ export function useShift() {
   const seenRef = useRef<Set<string>>(new Set());
   const recordedShiftRef = useRef(0);
   const panelRequestedRef = useRef<Set<string>>(new Set());
+  const boardCredRef = useRef<{ id: string; token: string } | null>(null);
 
   const [activity, setActivity] = useState<DeskActivity>('idle');
   const [stats, setStats] = useState<DeskStats | null>(null);
   const [best, setBest] = useState<BestRecord | null>(() => readBest());
   const [isNewBest, setIsNewBest] = useState(false);
   const [coach, setCoach] = useState<CoachState>({ loading: false, data: null, error: null });
+  const [board, setBoard] = useState<BoardState>(EMPTY_BOARD);
+  const [deskName, setDeskName] = useState<string>(() => readDeskName());
+  const deskNameRef = useRef(deskName);
+  deskNameRef.current = deskName;
 
   const refreshStats = useCallback(() => {
     api
       .getStats()
       .then(setStats)
       .catch(() => {});
+  }, []);
+
+  // Posts the finished shift to today's board. With `cred` it renames the same entry instead
+  // of adding a second one. If the post fails, the read-only board is still loaded.
+  const submitBoard = useCallback((cur: ShiftState, rawName: string, cred: { id: string; token: string } | null): void => {
+    const shiftNo = cur.shiftNo;
+    const stillOnThisShift = () => stateRef.current.screen === 'results' && stateRef.current.shiftNo === shiftNo;
+    const score = cur.finalScore ?? cur.score;
+    const called = cur.results.filter((r) => r.called !== null).length;
+    const correct = cur.results.filter((r) => r.correct === true).length;
+    const pins = cur.results.filter((r) => r.correct && r.pinnedDecisive).length;
+    setBoard((b) => ({ ...b, loading: true, error: null }));
+    api
+      .postLeaderboard({ score, called, correct, pins, name: rawName, ...(cred ? { id: cred.id, token: cred.token } : {}) })
+      .then((res) => {
+        if (!stillOnThisShift()) return;
+        boardCredRef.current = { id: res.entry.id, token: res.token };
+        setBoard({
+          loading: false,
+          entries: res.entries,
+          total: res.total,
+          placement: res.placement,
+          myId: res.entry.id,
+          error: null,
+          posted: true,
+        });
+      })
+      .catch((err: unknown) => {
+        if (!stillOnThisShift()) return;
+        const message = err instanceof Error ? err.message : 'Board unavailable';
+        api
+          .getLeaderboard()
+          .then((view) => {
+            if (!stillOnThisShift()) return;
+            setBoard((b) => ({ ...b, loading: false, entries: view.entries, total: view.total, error: message, posted: b.posted }));
+          })
+          .catch(() => {
+            if (!stillOnThisShift()) return;
+            setBoard((b) => ({ ...b, loading: false, error: message, posted: b.posted }));
+          });
+      });
   }, []);
 
   // Persist the AI-desk preference.
@@ -428,7 +505,8 @@ export function useShift() {
       const now = performance.now();
       const dt = (now - last) / 1000;
       last = now;
-      if (dt > 0) dispatch({ type: 'TICK', dt });
+      // Clamp: a background tab comes back with a huge dt, which should not burn the clock.
+      if (dt > 0) dispatch({ type: 'TICK', dt: Math.min(dt, 0.25) });
     }, 100);
     return () => window.clearInterval(id);
   }, [state.screen, state.reveal, state.paused]);
@@ -543,12 +621,22 @@ export function useShift() {
       recordedShiftRef.current = state.shiftNo;
       const cur = stateRef.current;
       const payload = buildCoachRequest(cur);
+      const coachShift = state.shiftNo;
       setCoach({ loading: true, data: null, error: null });
       api
         .getCoach(payload)
-        .then((data) => setCoach({ loading: false, data, error: null }))
-        .catch((err: unknown) => setCoach({ loading: false, data: null, error: err instanceof Error ? err.message : 'Coach unavailable' }));
+        .then((data) => {
+          if (stateRef.current.screen !== 'results' || stateRef.current.shiftNo !== coachShift) return;
+          setCoach({ loading: false, data, error: null });
+        })
+        .catch((err: unknown) => {
+          if (stateRef.current.screen !== 'results' || stateRef.current.shiftNo !== coachShift) return;
+          setCoach({ loading: false, data: null, error: err instanceof Error ? err.message : 'Coach unavailable' });
+        });
       void api.postStats('shift').catch(() => {});
+      boardCredRef.current = null;
+      setBoard({ ...EMPTY_BOARD, loading: true });
+      submitBoard(cur, deskNameRef.current, null);
       const prev = readBest();
       const score = cur.finalScore ?? cur.score;
       if (!prev || score > prev.score) {
@@ -566,7 +654,7 @@ export function useShift() {
     } else if (state.screen === 'lobby') {
       refreshStats();
     }
-  }, [state.screen, state.shiftNo, state.finalScore, refreshStats]);
+  }, [state.screen, state.shiftNo, state.finalScore, refreshStats, submitBoard]);
 
   const startShift = useCallback(() => {
     const token = ++tokenRef.current;
@@ -575,6 +663,8 @@ export function useShift() {
     const shiftNo = ++shiftCounterRef.current;
     const aiMode = stateRef.current.aiMode;
     setCoach({ loading: false, data: null, error: null });
+    setBoard(EMPTY_BOARD);
+    boardCredRef.current = null;
     dispatch({ type: 'START', deck, aiMode, shiftNo });
     if (aiMode) {
       window.setTimeout(() => {
@@ -615,8 +705,27 @@ export function useShift() {
   const toggleAi = useCallback(() => dispatch({ type: 'TOGGLE_AI' }), []);
   const toLobby = useCallback(() => {
     tokenRef.current += 1;
+    setActivity('idle');
     dispatch({ type: 'LOBBY' });
   }, []);
+
+  const retryBoard = useCallback(() => {
+    const cur = stateRef.current;
+    if (cur.screen !== 'results') return;
+    submitBoard(cur, deskNameRef.current, boardCredRef.current);
+  }, [submitBoard]);
+
+  const saveDeskName = useCallback(
+    (name: string) => {
+      const clean = cleanName(name);
+      writeDeskName(clean);
+      setDeskName(clean);
+      const cur = stateRef.current;
+      if (cur.screen !== 'results') return;
+      submitBoard(cur, clean, boardCredRef.current);
+    },
+    [submitBoard],
+  );
 
   return {
     state,
@@ -625,6 +734,8 @@ export function useShift() {
     best,
     isNewBest,
     coach,
+    board,
+    deskName,
     startShift,
     flip,
     pin,
@@ -635,6 +746,8 @@ export function useShift() {
     finishEarly,
     toggleAi,
     toLobby,
+    retryBoard,
+    saveDeskName,
   };
 }
 

@@ -109,7 +109,7 @@ Rejected drafts are counted on the daily ledger, not hidden.
 - **Lobby** — typographic hero, 3-card “why”, AI-desk toggle, personal best, live desk ledger (verified / rejected / shifts / calls).
 - **Shift** — pitch file, receipt grid with 3D flip and floating `−3s` / `+5s` time tickers, hot-streak tag, The Panel (with typing badge and line fade-in), sticky decision tray, 2:30 clock that warns at 0:30 and pulses hard at 0:10.
 - **Reveal** — rubber-stamp verdict with desk thud (and a red flash plus shake on a wrong call), the tell, every receipt graded (SMOKING GUN / CONTEXT / SELF-REPORTED), AI panel reactions with who was right, score delta, and a collapsible **Pipeline Audit** (source, solver PASS, blind-verifier model and confidence).
-- **Shift report** — counted-up final score, rank stamp, score chips, result squares, palette paper confetti at Receipt Auditor and above, AI coach debrief, every call reviewed with the tell, copyable text receipt and downloadable PNG receipt.
+- **Shift report** — counted-up final score, rank stamp, score chips, result squares, palette paper confetti at Receipt Auditor and above, AI coach debrief, today's top-ten leaderboard with your row highlighted, every call reviewed with the tell, copyable text receipt and downloadable PNG receipt.
 - **How to play** — rules, scoring table, evidence key, the full AI pipeline, honest limits.
 
 ## Game feel and sound
@@ -120,12 +120,18 @@ Rejected drafts are counted on the daily ledger, not hidden.
 - **Sound (all procedural Web Audio, no files):** band-pass noise paper rustle on flip, heavier `90 → 40 Hz` thump plus noise transient on stamp, low-clock ticks, plus `navigator.vibrate` haptics on flip, pin, stamp and wrong call where supported.
 - **No new runtime dependencies:** confetti, PNG export and grain are hand-written.
 
+## Daily leaderboard
+
+- Every finished shift posts its score to today's board (UTC day), shown on the shift report as the top ten with your row highlighted. A desk name is optional (default `Anonymous`) and can be changed later.
+- Stored in Netlify Blobs under `leaderboard/YYYY-MM-DD` on a strongly consistent store. Each write is compare-and-swap: read the blob with its ETag, merge the score, write with `onlyIfMatch` (or `onlyIfNew` on the first write). If another finish lands first, Blobs rejects the write and the merge retries against the fresh record, so two shifts that finish together both stay on the board.
+- The board keeps the best 100 scores per day; ties go to the earlier finisher. Scores are bounds-checked server-side against the maximum a shift can earn, and entries carry a private token so only the browser that posted a score can rename it.
+
 ## Tech stack
 
 - **Frontend:** React 19 + TypeScript + Vite, hand-written CSS (paper/ink/stamp design system, self-hosted Instrument Serif + Instrument Sans + JetBrains Mono via Fontsource). Procedural WebAudio sounds, zero image/audio assets.
-- **Backend:** Netlify Functions v2 (TypeScript, `/api/*`), Netlify Blobs for the draft store, verified pool, panel cache and daily stats.
+- **Backend:** Netlify Functions v2 (TypeScript, `/api/*`), Netlify Blobs for the draft store, verified pool, panel cache, daily stats and the daily leaderboard.
 - **Shared logic:** `shared/` (types, scoring, solver/validator, bank cases, blueprints) imported by both client and functions and covered by Vitest.
-- **Tests:** `npm test` — 17 tests covering bank cases, deterministic solver, metadata rules, sanitizers, scoring.
+- **Tests:** `npm test` — 26 tests covering bank cases, deterministic solver, metadata rules, sanitizers, scoring and the daily leaderboard (merge rules, score bounds, concurrent ETag compare-and-swap).
 
 ### API
 
@@ -133,6 +139,8 @@ Rejected drafts are counted on the daily ledger, not hidden.
 | --- | --- |
 | `GET /api/stats` | Today's desk ledger (`generated`, `verified`, `rejected`, `shifts`, `calls`) |
 | `POST /api/stats` | `{event: "shift" \| "call"}` bumps the ledger |
+| `GET /api/leaderboard` | Today's top ten scores (`{day, entries, total}`) |
+| `POST /api/leaderboard` | `{score, called, correct, pins, name?, id?, token?}` posts a shift (or renames with `id` + `token`) → top ten + `{entry, placement, token}` |
 | `GET /api/case-pool?exclude=ids` | Random verified AI case not yet seen, or `null` |
 | `POST /api/case-generate` | `{want?: "LEGIT" \| "LARP"}` → draft filled by generator, solver-checked → `{draftId, case}` |
 | `POST /api/case-fill` | `{draftId}` → receipt bodies written, full solver re-run → `{case}` |
@@ -161,7 +169,7 @@ The game is fully playable with **no key configured** — it runs on the bank de
 - Founders, ventures, domains, repos and receipts are **fictional game artifacts**. There are no live lookups against real people, repos or companies. The game teaches evidence hygiene using fictional cases.
 - Free-tier models can be slow or rate-limited. Steps have hard timeouts and hedged fallbacks; when the desk fails, the shift continues on bank cases. The AI coach may be offline — a local debrief replaces it.
 - AI cases are stochastic: wording, categories and tells vary between runs. The solver + blind verifier gate keeps only unambiguous, rule-consistent cases; rejected drafts are counted, not hidden.
-- Scores are client-side single-player state (personal best in `localStorage`); there is no anti-cheat. The daily ledger counters are server-side.
+- Scores are client-side single-player state (personal best in `localStorage`); there is no anti-cheat. The daily ledger counters are server-side. The daily leaderboard is also client-reported: scores are checked against the maximum a shift can earn, but they are not verified replays. The board clears each UTC day and keeps the best 100 scores.
 - The shared AI pool is bounded (last 36 verified cases). Panel lines are cached by case id; new model prompts use a versioned cache key.
 - Pixel-perfect visual QA was done on desktop Chromium; mobile layouts are responsive but not tested on real devices.
 
@@ -170,9 +178,9 @@ The game is fully playable with **no key configured** — it runs on the bank de
 ```
 src/                 React app (lobby, shift, reveal, results, how-to) + API client + game state hook + sound
 shared/              types, scoring, solver/validator, bank cases, blueprints (client + server)
-netlify/functions/   case-generate, case-fill, case-verify, case-pool, panel, coach, stats
-netlify/lib/         model client (hedged), prompts, blob store, pool/stats helpers
-tests/               vitest suite for solver, bank and scoring
+netlify/functions/   case-generate, case-fill, case-verify, case-pool, panel, coach, stats, leaderboard
+netlify/lib/         model client (hedged), prompts, blob store (ETag compare-and-swap), pool/stats/leaderboard helpers
+tests/               vitest suite for solver, bank, scoring and the leaderboard
 docs/                short gameplay GIF used in this README
 ```
 

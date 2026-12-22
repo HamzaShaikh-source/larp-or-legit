@@ -218,27 +218,48 @@ export function Shift({ game, muted, onToggleSound }: Props) {
     game.call(called);
   };
 
-  // Keyboard: 1/2/3 wager, L = LEGIT, P = LARP, Esc = pause, Enter = next pitch on reveal.
+  // Keyboard: 1/2/3 wager, L = LEGIT, P = LARP, Esc = pause/resume, Enter = next pitch on reveal.
+  // A ref carries the latest state and handlers, so the listener attaches once per mount
+  // instead of on every 100ms clock tick.
+  const keyRef = useRef({ reveal: state.reveal, paused: state.paused, next: game.next, setPaused: game.setPaused, doWager, doCall });
+  keyRef.current = { reveal: state.reveal, paused: state.paused, next: game.next, setPaused: game.setPaused, doWager, doCall };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
-      if (state.reveal) {
-        if (e.key === 'Enter') {
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+      ) {
+        return;
+      }
+      const keys = keyRef.current;
+      if (keys.paused) {
+        if (e.key === 'Escape') {
           e.preventDefault();
-          game.next();
+          keys.setPaused(false);
         }
         return;
       }
-      if (state.paused) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        keys.setPaused(true);
+        return;
+      }
+      if (keys.reveal) {
+        // Enter on a focused control (audit summary, button, link) belongs to that control.
+        if (e.key === 'Enter' && !(target && target.closest('summary, button, a, [role="button"], details'))) {
+          e.preventDefault();
+          keys.next();
+        }
+        return;
+      }
       const k = e.key.toLowerCase();
-      if (k === '1') doWager(1);
-      else if (k === '2') doWager(2);
-      else if (k === '3') doWager(3);
-      else if (k === 'l') doCall('LEGIT');
-      else if (k === 'p') doCall('LARP');
-      else if (k === 'escape') game.setPaused(true);
+      if (k === '1') keys.doWager(1);
+      else if (k === '2') keys.doWager(2);
+      else if (k === '3') keys.doWager(3);
+      else if (k === 'l') keys.doCall('LEGIT');
+      else if (k === 'p') keys.doCall('LARP');
       if (k === '1' || k === '2' || k === '3' || k === 'l' || k === 'p') {
         const el = document.querySelector<HTMLElement>(`.tray [data-key="${k}"]`);
         if (el) {
@@ -249,7 +270,7 @@ export function Shift({ game, muted, onToggleSound }: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, []);
 
   if (!c) return null;
 

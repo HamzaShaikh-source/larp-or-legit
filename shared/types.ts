@@ -94,6 +94,46 @@ export interface DeskStats {
   calls: number;
 }
 
+export interface LeaderboardEntry {
+  id: string;
+  name: string;
+  score: number;
+  rank: string;
+  called: number;
+  correct: number;
+  pins: number;
+  /** ms epoch when the shift finished */
+  at: number;
+}
+
+export interface LeaderboardView {
+  /** YYYY-MM-DD of the board (UTC day) */
+  day: string;
+  /** Top ten scores, highest first */
+  entries: LeaderboardEntry[];
+  /** How many scores the board stored for the day */
+  total: number;
+}
+
+export interface LeaderboardPost {
+  score: number;
+  called: number;
+  correct: number;
+  pins: number;
+  name?: string;
+  /** Sent together with token to rename an entry that this browser already posted. */
+  id?: string;
+  token?: string;
+}
+
+export interface LeaderboardPostResponse extends LeaderboardView {
+  entry: LeaderboardEntry;
+  /** 1-based place on today's board, or null if the board was full */
+  placement: number | null;
+  /** Private key for renaming this entry later. Never shown on the board. */
+  token: string;
+}
+
 export interface CoachRequest {
   score: number;
   rank: string;

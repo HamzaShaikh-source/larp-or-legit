@@ -19,7 +19,7 @@ function ensure(): AudioContext | null {
       if (!Ctor) return null;
       ctx = new Ctor();
     }
-    if (ctx.state === 'suspended') void ctx.resume();
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
   } catch {
     return null;
@@ -75,6 +75,7 @@ function noise(dur: number, freq: number, peak: number, at = 0, q = 0.9): void {
 }
 
 function buzz(pattern: number | number[]): void {
+  if (muted) return;
   try {
     navigator.vibrate?.(pattern);
   } catch {

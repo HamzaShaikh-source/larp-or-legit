@@ -1,7 +1,8 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import type { Game } from '../lib/useShift';
 import { buildCoachRequest } from '../lib/useShift';
 import { rankForScore, type CoachRequest, type CoachResult } from '../../shared/types';
+import { NAME_MAX } from '../../shared/leaderboard';
 import { sound } from '../lib/sound';
 import { IconArrowRight, IconCopy, IconExternal, IconInfo, IconReceipt, IconRefresh } from './icons';
 
@@ -47,11 +48,19 @@ function localDebrief(req: CoachRequest): CoachResult {
   };
 }
 
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
 function useCountUp(target: number, duration = 700): number {
-  const [value, setValue] = useState(target);
+  // Start at 0 (or at the target for reduced motion) so the final score never flashes first.
+  const [value, setValue] = useState(() => (prefersReducedMotion() ? target : 0));
   useEffect(() => {
-    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced || target <= 0) {
+    if (prefersReducedMotion() || target <= 0) {
       setValue(target);
       return;
     }
@@ -143,8 +152,14 @@ function downloadReceipt(game: Game): boolean {
   g.fillText(rank, 76, 445);
 
   g.fillStyle = verm;
-  g.font = `900 200px ${mono}`;
-  g.fillText(finalScore.toLocaleString(), 72, 700);
+  const scoreText = finalScore.toLocaleString();
+  let scoreSize = 200;
+  g.font = `900 ${scoreSize}px ${mono}`;
+  while (g.measureText(scoreText).width > W - 150 && scoreSize > 96) {
+    scoreSize -= 8;
+    g.font = `900 ${scoreSize}px ${mono}`;
+  }
+  g.fillText(scoreText, 72, 700);
   g.fillStyle = '#6b5f52';
   g.font = `800 34px ${mono}`;
   g.fillText('POINTS', 82, 760);
@@ -169,7 +184,11 @@ function downloadReceipt(game: Game): boolean {
     }
     g.fillStyle = ok || !missed ? '#fffdf6' : ink;
     g.font = `900 46px ${mono}`;
-    g.fillText(ok ? '✓' : missed ? '–' : '✗', x + cell / 2 - 30, y + 66);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(ok ? '✓' : missed ? '–' : '✗', x + (cell - 16) / 2, y + (cell - 16) / 2 + 2);
+    g.textAlign = 'left';
+    g.textBaseline = 'alphabetic';
   });
 
   g.fillStyle = ink;
@@ -205,16 +224,21 @@ function downloadReceipt(game: Game): boolean {
 
 function PaperBurst() {
   const colors = ['#c63c1d', '#17694a', '#e3a21b', '#17130e'];
-  const pieces = Array.from({ length: 40 }, (_, i) => ({
-    left: (i * 37) % 100,
-    delay: ((i * 13) % 20) / 100,
-    dur: 1.7 + ((i * 7) % 10) / 10,
-    drift: ((i * 29) % 160) - 80,
-    rot: ((i * 53) % 720) - 360,
-    w: 6 + (i % 3) * 2,
-    h: 10 + (i % 4) * 3,
-    color: colors[i % colors.length],
-  }));
+  // Built once: score count-up re-renders the results screen every frame for ~700ms.
+  const pieces = useMemo(
+    () =>
+      Array.from({ length: 40 }, (_, i) => ({
+        left: (i * 37) % 100,
+        delay: ((i * 13) % 20) / 100,
+        dur: 1.7 + ((i * 7) % 10) / 10,
+        drift: ((i * 29) % 160) - 80,
+        rot: ((i * 53) % 720) - 360,
+        w: 6 + (i % 3) * 2,
+        h: 10 + (i % 4) * 3,
+        color: colors[i % colors.length],
+      })),
+    [],
+  );
   return (
     <div className="paper-burst" aria-hidden="true">
       {pieces.map((p, i) => (
@@ -263,13 +287,19 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 export function Results({ game, onHowTo }: Props) {
-  const { state, coach, best, isNewBest } = game;
+  const { state, coach, best, isNewBest, board, deskName, retryBoard, saveDeskName } = game;
   const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [saved, setSaved] = useState<'idle' | 'saved' | 'failed'>('idle');
+  const [nameInput, setNameInput] = useState(deskName);
+  const [nameSaved, setNameSaved] = useState(false);
 
   useEffect(() => {
     if (state.timedOut) sound.timeout();
   }, [state.timedOut]);
+
+  useEffect(() => {
+    setNameInput(deskName);
+  }, [deskName]);
 
   const results = state.results;
   const finalScore = state.finalScore ?? 0;
@@ -317,6 +347,14 @@ export function Results({ game, onHowTo }: Props) {
     const ok = downloadReceipt(game);
     setSaved(ok ? 'saved' : 'failed');
     window.setTimeout(() => setSaved('idle'), 2200);
+  };
+
+  const onSaveName = (e: FormEvent) => {
+    e.preventDefault();
+    sound.click();
+    saveDeskName(nameInput);
+    setNameSaved(true);
+    window.setTimeout(() => setNameSaved(false), 2000);
   };
 
   return (
@@ -398,6 +436,78 @@ export function Results({ game, onHowTo }: Props) {
           )}
         </section>
       </div>
+
+      <section className="board-card" aria-label="Today's leaderboard">
+        <div className="board-head">
+          <div>
+            <h3 className="section-label">TODAY&apos;S LEADERBOARD · TOP 10</h3>
+            <p className="board-note">Same desk, same day. Every finished shift posts its score.</p>
+          </div>
+          {board.posted && board.placement !== null ? (
+            <span className="board-place">
+              You placed #{board.placement}
+              {board.total > 1 ? ` of ${board.total}` : ''} today
+            </span>
+          ) : null}
+        </div>
+
+        {board.loading && board.entries.length === 0 ? (
+          <div className="reaction-line-loading big" aria-label="Loading today's leaderboard">
+            <span />
+            <span />
+            <span />
+          </div>
+        ) : board.entries.length === 0 ? (
+          <p className="board-empty">
+            {board.error ? 'The board could not be reached.' : 'No scores yet today. Yours can be the first.'}
+          </p>
+        ) : (
+          <ol className="board-list">
+            {board.entries.map((e, i) => (
+              <li key={e.id} className={`board-row${e.id === board.myId ? ' you' : ''}`}>
+                <span className="board-pos">{i + 1}</span>
+                <span className="board-name">
+                  {e.name}
+                  {e.id === board.myId ? <em>you</em> : null}
+                </span>
+                <span className="board-rank">{e.rank}</span>
+                <span className="board-meta">
+                  {e.correct}/{e.called} right · {e.pins} pin{e.pins === 1 ? '' : 's'}
+                </span>
+                <span className="board-score">{e.score.toLocaleString()}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+
+        <div className="board-foot">
+          <form className="board-name-form" onSubmit={onSaveName}>
+            <label htmlFor="board-name">Shown as</label>
+            <input
+              id="board-name"
+              name="board-name"
+              type="text"
+              maxLength={NAME_MAX}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="Anonymous"
+              value={nameInput}
+              onChange={(e) => setNameInput(e.target.value)}
+            />
+            <button type="submit" className="btn btn-ghost board-save" disabled={board.loading}>
+              {nameSaved ? 'Name saved ✓' : board.posted ? 'Rename on board' : 'Post my score'}
+            </button>
+          </form>
+          {board.error ? (
+            <span className="board-error" role="status">
+              {board.error}{' '}
+              <button type="button" className="btn btn-text board-retry" onClick={retryBoard}>
+                Retry
+              </button>
+            </span>
+          ) : null}
+        </div>
+      </section>
 
       <section className="call-log" aria-label="Every call reviewed">
         <div className="call-log-head">
