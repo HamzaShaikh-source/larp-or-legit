@@ -12,6 +12,7 @@
 - Open https://larp-or-legit.netlify.app and press **Start a shift**. The first case is instant; AI pitches fill later slots while you play.
 - **Keys:** `1` `2` `3` = conviction 1×–3×, `L` = LEGIT, `P` = LARP, `Enter` = next pitch, `Esc` = pause. Flip receipts with the mouse; each flip costs 3 seconds.
 - **Check the AI work:** the lobby ledger shows live verified and rejected counters. After any call, open **Pipeline Audit** on the reveal to see the case source, solver result and blind-verifier confidence.
+- **Share it:** the shift report has **Copy shift receipt** (Wordle-style squares with pins) and **Download receipt PNG** (a 1080×1350 paper card drawn on canvas, no image library).
 
 ---
 
@@ -106,10 +107,18 @@ Rejected drafts are counted on the daily ledger, not hidden.
 ## Product tour
 
 - **Lobby** — typographic hero, 3-card “why”, AI-desk toggle, personal best, live desk ledger (verified / rejected / shifts / calls).
-- **Shift** — pitch file, receipt grid with 3D flip and floating `−3s` / `+5s` time tickers, The Panel, sticky decision tray, 2:30 clock that warns at 0:30 and pulses hard at 0:10.
-- **Reveal** — rubber-stamp verdict, the tell, every receipt graded (SMOKING GUN / CONTEXT / SELF-REPORTED), AI panel reactions with who was right, score delta, and a collapsible **Pipeline Audit** (source, solver PASS, blind-verifier model and confidence).
-- **Shift report** — final score, rank stamp, score chips, result squares, AI coach debrief, every call reviewed with the tell, shareable text result.
+- **Shift** — pitch file, receipt grid with 3D flip and floating `−3s` / `+5s` time tickers, hot-streak tag, The Panel (with typing badge and line fade-in), sticky decision tray, 2:30 clock that warns at 0:30 and pulses hard at 0:10.
+- **Reveal** — rubber-stamp verdict with desk thud (and a red flash plus shake on a wrong call), the tell, every receipt graded (SMOKING GUN / CONTEXT / SELF-REPORTED), AI panel reactions with who was right, score delta, and a collapsible **Pipeline Audit** (source, solver PASS, blind-verifier model and confidence).
+- **Shift report** — counted-up final score, rank stamp, score chips, result squares, palette paper confetti at Receipt Auditor and above, AI coach debrief, every call reviewed with the tell, copyable text receipt and downloadable PNG receipt.
 - **How to play** — rules, scoring table, evidence key, the full AI pipeline, honest limits.
+
+## Game feel and sound
+
+- **Desk opening:** on the first visit of a session, two kraft-paper halves slide apart to reveal the desk with a `RECEIPTS DESK · OPEN` seal (skipped for reduced motion).
+- **Paper texture:** a static inline SVG `feTurbulence` grain overlay (multiply, 5.5% opacity, no image file, never blocks clicks).
+- **Motion:** 3D receipt flip, staggered dossier and receipt entrance on each new pitch, pin drop with a gold ring, rubber-stamp slam with a 2 px desk thud, wrong-call red flash and shake, floating `−3s` / `+5s` pills, key-press flash on the tray buttons, and a clock heartbeat at 0:30 and 0:10. All of it respects `prefers-reduced-motion`.
+- **Sound (all procedural Web Audio, no files):** band-pass noise paper rustle on flip, heavier `90 → 40 Hz` thump plus noise transient on stamp, low-clock ticks, plus `navigator.vibrate` haptics on flip, pin, stamp and wrong call where supported.
+- **No new runtime dependencies:** confetti, PNG export and grain are hand-written.
 
 ## Tech stack
 
