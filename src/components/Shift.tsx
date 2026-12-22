@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Game, DeskActivity } from '../lib/useShift';
 import { fallbackLine } from '../lib/useShift';
 import type { GameCase, GameReceipt, PanelLine, VerdictLabel, Wager } from '../../shared/types';
@@ -71,7 +71,9 @@ function PanelCard({ role, line, loading }: { role: 'advocate' | 'skeptic'; line
           <span />
         </div>
       ) : (
-        <p className="reaction-line">“{line.line}”</p>
+        <p className="reaction-line" key={line.line}>
+          “{line.line}”
+        </p>
       )}
     </div>
   );
@@ -237,12 +239,25 @@ export function Shift({ game, muted, onToggleSound }: Props) {
       else if (k === 'l') doCall('LEGIT');
       else if (k === 'p') doCall('LARP');
       else if (k === 'escape') game.setPaused(true);
+      if (k === '1' || k === '2' || k === '3' || k === 'l' || k === 'p') {
+        const el = document.querySelector<HTMLElement>(`.tray [data-key="${k}"]`);
+        if (el) {
+          el.classList.add('is-pressed');
+          window.setTimeout(() => el.classList.remove('is-pressed'), 130);
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
   if (!c) return null;
+
+  let streak = 0;
+  for (let i = state.results.length - 1; i >= 0; i -= 1) {
+    if (state.results[i].correct === true) streak += 1;
+    else break;
+  }
 
   const panelLoading = !panel || panel.loading === true;
   const adv = panel && panel.advocate && panel.advocate.line.length >= 8 ? panel.advocate : panelLoading ? null : fallbackLine(c, 'advocate');
@@ -280,6 +295,11 @@ export function Shift({ game, muted, onToggleSound }: Props) {
         </div>
 
         <div className="shift-score" aria-label={`Score ${state.score}`}>
+          {streak >= 2 && (
+            <span key={streak} className="streak-tag">
+              {streak >= 3 ? `${streak}× on fire` : `${streak}× streak`}
+            </span>
+          )}
           <span key={state.score} className="score-num pop">
             {state.score.toLocaleString()}
           </span>
@@ -324,7 +344,7 @@ export function Shift({ game, muted, onToggleSound }: Props) {
       </div>
 
       <main className="desk">
-        <section className="pitch-col" aria-label="Pitch file">
+        <section className="pitch-col dossier-in" key={c.id} aria-label="Pitch file">
           <article className="pitch-card">
             <div className="pitch-top">
               <span className="file-tag">PITCH FILE · {String(state.index + 1).padStart(2, '0')}</span>
@@ -400,8 +420,8 @@ export function Shift({ game, muted, onToggleSound }: Props) {
           </div>
 
           <div className="receipt-grid">
-            {c.receipts.map((r) => (
-              <div className="receipt-slot" key={r.id}>
+            {c.receipts.map((r, ri) => (
+              <div className="receipt-slot" key={r.id} style={{ '--i': ri } as CSSProperties}>
                 <ReceiptCard
                   r={r}
                   cost={GAME_CONFIG.receiptCostSeconds}
@@ -428,7 +448,9 @@ export function Shift({ game, muted, onToggleSound }: Props) {
           <div className="panel-box">
             <div className="panel-head">
               <span className="panel-title">The Panel</span>
-              <span className="panel-badge">AI theatre</span>
+              <span className={`panel-badge ${panelLoading ? 'typing' : ''}`}>
+                {panelLoading ? 'panel typing…' : 'AI theatre'}
+              </span>
             </div>
             <p className="panel-sub">Two models argue from the pitch alone. They cannot see the receipts.</p>
             <PanelCard role="advocate" line={adv} loading={panelLoading} />
@@ -456,6 +478,7 @@ export function Shift({ game, muted, onToggleSound }: Props) {
                     type="button"
                     className={`wager-btn ${state.wager === w ? 'active' : ''}`}
                     onClick={() => doWager(w)}
+                    data-key={String(w)}
                     aria-pressed={state.wager === w}
                     aria-label={`Wager ${w} times`}
                   >
@@ -476,10 +499,10 @@ export function Shift({ game, muted, onToggleSound }: Props) {
                     : `Pin one receipt to chase the +${GAME_CONFIG.decisivePinBonus} smoking-gun bonus.`}
                 </span>
               )}
-              <button type="button" className="call-btn legit" onClick={() => doCall('LEGIT')}>
+              <button type="button" className="call-btn legit" data-key="l" onClick={() => doCall('LEGIT')}>
                 <IconCheck width={19} height={19} /> LEGIT <kbd>L</kbd>
               </button>
-              <button type="button" className="call-btn larp" onClick={() => doCall('LARP')}>
+              <button type="button" className="call-btn larp" data-key="p" onClick={() => doCall('LARP')}>
                 <IconX width={19} height={19} /> LARP <kbd>P</kbd>
               </button>
             </div>

@@ -5,6 +5,7 @@ import { Lobby } from './components/Lobby';
 import { Shift } from './components/Shift';
 import { Results } from './components/Results';
 import { HowTo } from './components/HowTo';
+import { DeskCurtain } from './components/DeskCurtain';
 
 export default function App() {
   const game = useShift();
@@ -22,6 +23,8 @@ export default function App() {
 
   return (
     <>
+      <div className="paper-grain" aria-hidden="true" />
+      <DeskCurtain />
       {game.state.screen === 'lobby' && (
         <Lobby game={game} onHowTo={openHowTo} muted={muted} onToggleSound={toggleSound} />
       )}

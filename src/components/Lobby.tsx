@@ -25,8 +25,8 @@ export function Lobby({ game, onHowTo, muted, onToggleSound }: Props) {
   };
 
   const cells = [
-    { n: stats ? stats.verified : '—', label: 'AI pitches verified', sub: 'passed solver + blind verifier' },
-    { n: stats ? stats.rejected : '—', label: 'Drafts sent back', sub: 'caught before your desk' },
+    { n: stats ? stats.verified : '—', label: 'AI pitches verified', sub: 'passed the solver and a blind verifier' },
+    { n: stats ? stats.rejected : '—', label: 'AI drafts rejected blind', sub: 'weak receipts caught before your desk' },
     { n: stats ? stats.shifts : '—', label: 'Shifts played', sub: 'today' },
     { n: stats ? stats.calls : '—', label: 'Calls made', sub: 'today' },
   ];

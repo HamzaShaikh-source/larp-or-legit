@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import type { Game } from '../lib/useShift';
 import { buildCoachRequest } from '../lib/useShift';
 import { rankForScore, type CoachRequest, type CoachResult } from '../../shared/types';
 import { sound } from '../lib/sound';
-import { IconArrowRight, IconCopy, IconExternal, IconInfo, IconRefresh } from './icons';
+import { IconArrowRight, IconCopy, IconExternal, IconInfo, IconReceipt, IconRefresh } from './icons';
 
 interface Props {
   game: Game;
@@ -75,14 +75,167 @@ function buildShareText(game: Game): string {
   const finalScore = state.finalScore ?? 0;
   const correct = results.filter((r) => r.correct === true).length;
   const pins = results.filter((r) => r.correct && r.pinnedDecisive).length;
-  const squares = results.map((r) => (r.correct === true ? '🟩' : r.called !== null ? '🟥' : '⬜')).join('');
+  const squares = results
+    .map((r) => (r.correct === true ? (r.pinnedDecisive ? '🟩📌' : '🟩') : r.called !== null ? '🟥' : '⬜'))
+    .join(' ');
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   return [
-    `LARP OR LEGIT — shift report ${squares}`,
-    `🧾 ${correct}/${results.length} called · 📌 ${pins} smoking gun${pins === 1 ? '' : 's'} pinned · ⏱ ${Math.round(state.timerLeft)}s left`,
-    `🏅 ${finalScore.toLocaleString()} pts — ${rankForScore(finalScore)}`,
+    'LARP or LEGIT — Shift Report',
+    `🏅 ${rankForScore(finalScore)} · ${finalScore.toLocaleString()} pts · ⏱ ${Math.round(state.timerLeft)}s left`,
+    squares,
+    `🧾 ${correct}/${results.length} called · 📌 ${pins} smoking gun${pins === 1 ? '' : 's'} pinned`,
     `Can you tell receipts from rhetoric? ${origin}`,
   ].join('\n');
+}
+
+/** Draws the shift report onto a 1080×1350 paper card and downloads it as a PNG. */
+function downloadReceipt(game: Game): boolean {
+  const { state } = game;
+  const results = state.results;
+  const finalScore = state.finalScore ?? 0;
+  const correct = results.filter((r) => r.correct === true).length;
+  const pins = results.filter((r) => r.correct && r.pinnedDecisive).length;
+  const rank = rankForScore(finalScore);
+  const W = 1080;
+  const H = 1350;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const g = canvas.getContext('2d');
+  if (!g) return false;
+  const ink = '#17130e';
+  const verm = '#c63c1d';
+  const green = '#17694a';
+  const gold = '#e3a21b';
+  const mono = 'ui-monospace, Menlo, Consolas, monospace';
+  const serif = 'Georgia, "Times New Roman", serif';
+
+  g.fillStyle = '#f2ead9';
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = ink;
+  g.lineWidth = 10;
+  g.strokeRect(32, 32, W - 64, H - 64);
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(80, 245);
+  g.lineTo(W - 80, 245);
+  g.stroke();
+
+  g.fillStyle = ink;
+  g.font = `900 34px ${mono}`;
+  g.fillText('LARP OR LEGIT', 80, 150);
+  g.font = `700 26px ${mono}`;
+  g.fillStyle = '#6b5f52';
+  g.textAlign = 'right';
+  g.fillText('SHIFT REPORT', W - 80, 150);
+  g.textAlign = 'left';
+
+  g.fillStyle = ink;
+  g.font = `700 26px ${mono}`;
+  g.fillText('YOUR RANK', 80, 325);
+  let rankSize = 118;
+  g.font = `italic 400 ${rankSize}px ${serif}`;
+  while (g.measureText(rank).width > W - 160 && rankSize > 52) {
+    rankSize -= 4;
+    g.font = `italic 400 ${rankSize}px ${serif}`;
+  }
+  g.fillStyle = ink;
+  g.fillText(rank, 76, 445);
+
+  g.fillStyle = verm;
+  g.font = `900 200px ${mono}`;
+  g.fillText(finalScore.toLocaleString(), 72, 700);
+  g.fillStyle = '#6b5f52';
+  g.font = `800 34px ${mono}`;
+  g.fillText('POINTS', 82, 760);
+
+  const n = Math.max(results.length, 1);
+  const cell = Math.min(120, Math.floor((W - 160) / n));
+  results.forEach((r, i) => {
+    const x = 80 + i * cell;
+    const y = 830;
+    const ok = r.correct === true;
+    const missed = r.called === null;
+    g.fillStyle = ok ? green : missed ? '#d6c9b4' : verm;
+    g.fillRect(x, y, cell - 16, cell - 16);
+    if (r.correct && r.pinnedDecisive) {
+      g.fillStyle = gold;
+      g.beginPath();
+      g.arc(x + cell - 28, y + 8, 13, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = ink;
+      g.lineWidth = 3;
+      g.stroke();
+    }
+    g.fillStyle = ok || !missed ? '#fffdf6' : ink;
+    g.font = `900 46px ${mono}`;
+    g.fillText(ok ? '✓' : missed ? '–' : '✗', x + cell / 2 - 30, y + 66);
+  });
+
+  g.fillStyle = ink;
+  g.font = `700 34px ${mono}`;
+  g.fillText(`${correct} of ${results.length} calls right`, 80, 985);
+  g.fillText(`${pins} smoking gun${pins === 1 ? '' : 's'} pinned`, 80, 1040);
+  g.fillText(`${Math.round(state.timerLeft)}s left on the 2:30 clock`, 80, 1095);
+
+  g.strokeStyle = ink;
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(80, 1160);
+  g.lineTo(W - 80, 1160);
+  g.stroke();
+  g.font = `700 30px ${mono}`;
+  g.fillStyle = verm;
+  g.fillText('READ THE RECORD. CALL IT BEFORE 6 PM.', 80, 1220);
+  g.fillStyle = ink;
+  g.fillText('larp-or-legit.netlify.app', 80, 1272);
+
+  try {
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = 'larp-or-legit-shift.png';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function PaperBurst() {
+  const colors = ['#c63c1d', '#17694a', '#e3a21b', '#17130e'];
+  const pieces = Array.from({ length: 40 }, (_, i) => ({
+    left: (i * 37) % 100,
+    delay: ((i * 13) % 20) / 100,
+    dur: 1.7 + ((i * 7) % 10) / 10,
+    drift: ((i * 29) % 160) - 80,
+    rot: ((i * 53) % 720) - 360,
+    w: 6 + (i % 3) * 2,
+    h: 10 + (i % 4) * 3,
+    color: colors[i % colors.length],
+  }));
+  return (
+    <div className="paper-burst" aria-hidden="true">
+      {pieces.map((p, i) => (
+        <span
+          key={i}
+          style={
+            {
+              left: `${p.left}%`,
+              background: p.color,
+              width: p.w,
+              height: p.h,
+              animationDelay: `${p.delay}s`,
+              animationDuration: `${p.dur}s`,
+              '--drift': `${p.drift}px`,
+              '--rot': `${p.rot}deg`,
+            } as CSSProperties
+          }
+        />
+      ))}
+    </div>
+  );
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -112,6 +265,7 @@ async function copyText(text: string): Promise<boolean> {
 export function Results({ game, onHowTo }: Props) {
   const { state, coach, best, isNewBest } = game;
   const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [saved, setSaved] = useState<'idle' | 'saved' | 'failed'>('idle');
 
   useEffect(() => {
     if (state.timedOut) sound.timeout();
@@ -158,8 +312,16 @@ export function Results({ game, onHowTo }: Props) {
     window.setTimeout(() => setCopied('idle'), 2200);
   };
 
+  const onSavePng = () => {
+    sound.click();
+    const ok = downloadReceipt(game);
+    setSaved(ok ? 'saved' : 'failed');
+    window.setTimeout(() => setSaved('idle'), 2200);
+  };
+
   return (
     <div className="results">
+      {finalScore >= 1600 && <PaperBurst />}
       <header className="results-head">
         <div className="results-title">
           <p className="kicker">{state.timedOut ? 'SHIFT REPORT · CLOCK HIT ZERO' : 'SHIFT REPORT · ALL PITCHES CALLED'}</p>
@@ -284,7 +446,10 @@ export function Results({ game, onHowTo }: Props) {
           <IconRefresh width={18} height={18} /> Run it back <IconArrowRight />
         </button>
         <button type="button" className="btn btn-ghost" onClick={onCopy}>
-          <IconCopy width={18} height={18} /> {copied === 'copied' ? 'Copied ✓' : copied === 'failed' ? 'Copy failed' : 'Copy result'}
+          <IconCopy width={18} height={18} /> {copied === 'copied' ? 'Receipt copied ✓' : copied === 'failed' ? 'Copy failed' : 'Copy shift receipt'}
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={onSavePng}>
+          <IconReceipt width={18} height={18} /> {saved === 'saved' ? 'Receipt saved ✓' : saved === 'failed' ? 'Save failed' : 'Download receipt PNG'}
         </button>
         <button type="button" className="btn btn-ghost" onClick={onHowTo}>
           <IconInfo width={18} height={18} /> How it works

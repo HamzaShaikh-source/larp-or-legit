@@ -47,6 +47,41 @@ function blip(freq: number, at: number, dur: number, type: OscillatorType = 'tri
   }
 }
 
+function noise(dur: number, freq: number, peak: number, at = 0, q = 0.9): void {
+  const ac = ensure();
+  if (!ac) return;
+  try {
+    const t0 = ac.currentTime + at;
+    const len = Math.max(1, Math.floor(ac.sampleRate * dur));
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    const filter = ac.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(freq, t0);
+    filter.Q.setValueAtTime(q, t0);
+    const gain = ac.createGain();
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(peak, t0 + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(filter).connect(gain).connect(ac.destination);
+    src.start(t0);
+    src.stop(t0 + dur + 0.02);
+  } catch {
+    /* audio is optional */
+  }
+}
+
+function buzz(pattern: number | number[]): void {
+  try {
+    navigator.vibrate?.(pattern);
+  } catch {
+    /* haptics are optional */
+  }
+}
+
 export const sound = {
   isMuted(): boolean {
     return muted;
@@ -60,12 +95,15 @@ export const sound = {
     }
   },
   flip(): void {
+    noise(0.055, 1800, 0.045);
     blip(520, 0, 0.07, 'triangle', 0.05, 300);
     blip(260, 0.02, 0.07, 'sine', 0.03);
+    buzz(10);
   },
   pin(): void {
     blip(720, 0, 0.06, 'square', 0.022);
     blip(960, 0.05, 0.07, 'triangle', 0.03);
+    buzz(15);
   },
   wager(): void {
     blip(380, 0, 0.05, 'triangle', 0.035);
@@ -78,8 +116,10 @@ export const sound = {
     blip(523.25, 0.09, 0.16, 'triangle', 0.07);
   },
   stamp(): void {
-    blip(95, 0, 0.16, 'sine', 0.13, 45);
+    noise(0.02, 900, 0.05);
+    blip(90, 0, 0.13, 'sine', 0.14, 40);
     blip(190, 0, 0.05, 'square', 0.03);
+    buzz([25, 30, 45]);
   },
   correct(): void {
     blip(523.25, 0.02, 0.12, 'triangle', 0.07);
@@ -89,6 +129,7 @@ export const sound = {
   wrong(): void {
     blip(160, 0.02, 0.22, 'sawtooth', 0.05, 90);
     blip(120, 0.17, 0.3, 'sawtooth', 0.045, 70);
+    buzz([40, 20, 40]);
   },
   tick(): void {
     blip(880, 0, 0.03, 'square', 0.018);
