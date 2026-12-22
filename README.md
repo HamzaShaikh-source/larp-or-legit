@@ -57,7 +57,7 @@ Every AI case passes a five-step pipeline before it can reach a player's desk. *
 | 1. Write skeleton | One of 8 blueprints picks the verdict and the tell (thin repo, bought stars, fake raise, real CI, real bank settlements, real store listing, …). The model writes founder, venture, 3 claims and 4 receipt skeletons with hidden weight/polarity labels. | `deepseek-v4.1-flash:free` |
 | 2. Solver on skeleton | Deterministic TypeScript checks schema, lengths, IDs, and the evidence rules: exactly one decisive independent receipt with the right polarity; the rest only context or self-reported; the solver derives the verdict itself. | plain code, no AI |
 | 3. Prop desk | A second prompt writes the receipt bodies (concrete numbers, files, quotes). Then the **full solver** runs again over all fields. | `deepseek-v4.1-flash:free` |
-| 4. Blind verifier | A **different** model sees only the pitch and receipts — never the hidden labels, golden verdict or decisive id — and must independently name the same verdict **and** the same decisive exhibit (≥ 60% confidence). If it disagrees, the case is rejected and never shown. | `deepseek-v4-flash:free` |
+| 4. Blind verifier | A second, **blind** model sees only the pitch and receipts — never the hidden labels, golden verdict or decisive id — and must independently name the same verdict **and** the same decisive exhibit (≥ 60% confidence). If it disagrees, the case is rejected and never shown. (Default verifier: `deepseek-v4-flash:free`; the generator model is only used as a hedge if the verifier model stalls.) | `deepseek-v4-flash:free` |
 | 5. Panel + coach | Advocate and Skeptic lines are written from the pitch alone (never the receipts). The end-of-shift debrief is written from the player's real stats. | `mimo-v2.5:free` (Advocate), `deepseek-v4-flash:free` (Skeptic), `deepseek-v4.1-flash:free` (coach) |
 
 **How the desk works at runtime**
@@ -72,7 +72,7 @@ Every AI case passes a five-step pipeline before it can reach a player's desk. *
 
 1. Deterministic solver on the skeleton (structure + hidden evidence logic + self-derived verdict).
 2. Deterministic solver again on the filled receipt bodies (lengths, content, metadata, one smoking gun).
-3. Blind cross-model verifier must agree on verdict **and** decisive exhibit.
+3. A blind verifier on a second model (hedged to the generator only if the verifier stalls) must agree on verdict **and** decisive exhibit.
 4. Only then does the case enter the playable pool, labelled with the verifier model and confidence on the pitch card (“✓ Blind verifier · deepseek-v4.1-flash · 95% confident”).
 
 ## Deck: bank cases + AI cases

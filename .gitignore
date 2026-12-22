@@ -9,3 +9,5 @@ dist
 eval-results.json
 screenshots/
 recordings/
+
+demo/

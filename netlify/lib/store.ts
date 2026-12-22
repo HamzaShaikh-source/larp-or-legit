@@ -6,7 +6,13 @@ const memory = new Map<string, string>();
 let blobBroken = false;
 
 function store() {
-  return getStore('larp-or-legit');
+  // Strong consistency matters: stats and the pool index are read-modify-write records.
+  // Eventual reads made counters lose updates on the live deployment.
+  try {
+    return getStore({ name: 'larp-or-legit', consistency: 'strong' });
+  } catch {
+    return getStore('larp-or-legit');
+  }
 }
 
 export async function putJson(key: string, value: unknown): Promise<boolean> {
